@@ -12,10 +12,10 @@ permissions:
 env:
   GARRET_SUBSTITUTER: https://cache.jeiang.dev
   GARRET_PUBLIC_KEY: "cache.jeiang.dev-1:owXJK5/UX9NSf1lhmDDT3QTxMtbVk9YfHhjvOXyPhpA="
-  # The garret client .ci/garret.sh installs; the cache holds this rev. It must
-  # include garret 5374acf: older clients read an empty Nix database path when
-  # the config has no [watch] table, so the store watcher never starts.
-  GARRET_CLIENT_REV: a90a9bf4d847cf288f1192b700f727b8cbeb848e
+  # Pushes to the cache. The cache holds this revision's build.
+  GARRET_CI: github:jeiang/garret/d1ef6a41f2fa50c6a7fb712ecb55e9372b2090df#garret-ci
+  GARRET_ENDPOINT: https://cache-push.jeiang.dev
+  GARRET_AUDIENCE: https://cache-push.jeiang.dev/
 
   MAX_SUBSTITUTION_JOBS: "32"
   HTTP_CONNECTIONS: "64"
@@ -32,9 +32,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Write garret's post-build hook
-        run: ./.ci/garret.sh hook
-
       - name: Install Nix
         uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
         with:
@@ -43,12 +40,11 @@ jobs:
             extra-trusted-public-keys = ${{ env.GARRET_PUBLIC_KEY }}
             max-substitution-jobs = ${{ env.MAX_SUBSTITUTION_JOBS }}
             http-connections = ${{ env.HTTP_CONNECTIONS }}
-            post-build-hook = ${{ runner.temp }}/garret-hook
 
       - name: Start pushing to garret as paths are built
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
-        run: ./.ci/garret.sh watch
+        run: nix run "$GARRET_CI" -- start
 
       - name: Realise the dev shell
         run: nix develop --profile "$RUNNER_TEMP/toolchain" --command true && echo "$RUNNER_TEMP/toolchain" > "$RUNNER_TEMP/garret-outputs"
@@ -57,4 +53,4 @@ jobs:
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
         timeout-minutes: 30
-        run: ./.ci/garret.sh drain
+        run: nix run "$GARRET_CI" -- finish
